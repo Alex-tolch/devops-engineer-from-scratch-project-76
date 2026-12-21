@@ -53,10 +53,16 @@
           changed_when: false
 
     - name: Wait for Redmine to respond
-      ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ redmine_port }}/"
+      community.docker.docker_container_exec:
+        container: redmine
+        argv:
+          - ruby
+          - -rnet/http
+          - -e
+          - 'puts Net::HTTP.get_response("127.0.0.1", "/login", 3000).code'
       register: redmine_response
-      until: redmine_response.status == 200
+      changed_when: false
+      until: redmine_response.stdout | default('') == '200'
       retries: 60
       delay: 5
 
