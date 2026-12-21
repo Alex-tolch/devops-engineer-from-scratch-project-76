@@ -1,10 +1,12 @@
 VAULT_FILE := group_vars/webservers/vault.yml
 prepare deploy vault-edit vault-view: export ANSIBLE_VAULT_PASSWORD_FILE ?= $(HOME)/.config/hexlet-76/vault-password
 
-.PHONY: prepare setup deploy check test vault-edit vault-view
+.PHONY: install prepare setup deploy check test vault-edit vault-view
 
-prepare:
+install:
 	ansible-galaxy install -r requirements.yml
+
+prepare: install
 	ansible-playbook -i inventory.ini playbook.yml --tags setup
 
 setup: prepare

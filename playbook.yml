@@ -5,6 +5,9 @@
   roles:
     - geerlingguy.pip
     - geerlingguy.docker
+    - role: datadog.dd.agent
+      when: "'webservers' in group_names"
+      no_log: true
 
 - name: Deploy Redmine
   hosts: all

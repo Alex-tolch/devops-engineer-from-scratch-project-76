@@ -1,0 +1,16 @@
+---
+ansible_python_interpreter: /usr/bin/python3
+
+pip_install_packages:
+  - name: docker
+    extra_args: --user --break-system-packages
+
+docker_add_repo: false
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+
+redmine_version: "6.1.7-alpine"
+app_release: release-2
+redmine_port: 80

@@ -1,0 +1,4 @@
+/.env
+/vault-password
+/.vault_pass
+*.retry

@@ -1,19 +1,27 @@
-# Учебный отказ Redmine при смене порта
+# Отказ Redmine после смены порта
 
-21 декабря 2026 года, всё время указано в UTC. В группе `webservers` только `web1` и `web2` учебного стенда DigitalOcean `hexlet-76`. Для внешней проверки использовали `make check APP_URL=https://hexlet76.duckdns.org`. Для команд Ansible задана переменная `ANSIBLE_VAULT_PASSWORD_FILE`.
+21.12.2026, время UTC. На `web1` и `web2` запущен `redmine:6.1.7-alpine` с меткой `release-2`.
 
-| Запись | Наблюдения и действия |
+В 09:26:14 `make check APP_URL=https://hexlet76.duckdns.org` вернул 0. Обе машины в Datadog имели статус `OK`, получатель уведомлений задан. Балансировщик показывал 100% успешных проверок.
+
+| Запись | Результат |
 | --- | --- |
-| До выпуска | В 09:26:14 `GET https://hexlet76.duckdns.org/login` вернул HTTP 200, код выхода `make check` — 0. На обоих хостах `app_release=release-2`, порт 80. В выборке DigitalOcean за 09:26:00 оба узла `hexlet-76-lb` показали 100% успешных проверок. Монитор Datadog `http.can_connect` был в состоянии `OK` для обоих хостов. Адрес получателя проверен. Монитор уведомляет после двух ошибок подряд и после двух успешных проверок подряд. |
-| Симптом | В 09:28:10 внешний `GET https://hexlet76.duckdns.org/login` впервые вернул HTTP 503. Все 12 попыток дали 503. В 09:29:09 `scripts/check-release.sh` завершился с кодом 1, `make check` — с кодом 2. |
-| Изменение | В 09:26:14 запустили `make deploy ANSIBLE_ARGS='-e redmine_port=3001'`. Сохранили `app_release=release-2` и образ `redmine:6.1.7-alpine`. В `group_vars/webservers/vars.yml` осталось `redmine_port: 80`. В 09:28:09 Ansible завершился с кодом 0. На каждом сервере `changed=1`, `failed=0`. |
-| Гипотеза | Redmine мог успешно запуститься на новом порту, пока балансировщик и агент продолжали проверять старый. Ожидаем HTTP 200 на 3001 и отказ соединения на 80. |
-| Проверка | В 09:28:12 команда `ansible -i inventory.ini webservers -m ansible.builtin.command -a "docker inspect --format '{% raw %}{{json .HostConfig.PortBindings}}{% endraw %}' redmine"` вернула на обоих хостах `{"3000/tcp":[{"HostIp":"0.0.0.0","HostPort":"3001"}]}`. Оба контейнера в состоянии `Running=true`. |
-| Проверка Redmine | В 09:28:14 в `docker logs --tail 60 redmine` на обоих хостах видны `Listening on http://0.0.0.0:3000` и `Completed 200 OK`. Логи приложения не показали внешнего отказа. На каждой машине `curl http://127.0.0.1:3001/login` получил HTTP 200, а `curl http://127.0.0.1:80/login` завершился с кодом 7, соединение отклонено. |
-| Проверка Datadog | `grep 'url:' /etc/datadog-agent/conf.d/http_check.d/conf.yaml` показал `http://127.0.0.1:80/login` на обеих машинах. В журнале агента — `Connection refused`, метрика `network.http.can_connect` упала до 0. [Монитор Redmine](https://app.datadoghq.com/monitors/356433559) перешёл в `Alert`. По `last_notified_ts` Datadog отправил уведомления для `web1` в 09:27:19 и `web2` в 09:28:19. Время доставки писем не проверялось. |
-| Проверка балансировщика | Цель правил 80 и 443 — HTTP на порту 80. `GET /` на 80 выполняется раз в 10 секунд, порог отключения — три неудачи подряд. В 09:32:45 `GET /v2/load_balancers` подтвердил, что оба узла подключены к `hexlet-76-lb`. В тот же момент `GET /login` вернул HTTP 503 с текстом `No server is available`. [При подключённых узлах это означает, что все они недоступны](https://docs.digitalocean.com/support/why-does-my-load-balancer-respond-with-an-http-503-error/). |
-| Метрики балансировщика | В выборке `GET /v2/monitoring/metrics/load_balancer/droplets_health_checks` за 09:34:00 оба узла показали 0% успешных проверок. Это время замера, первый HTTP 503 наблюдался раньше. |
-| Причина | Docker опубликовал Redmine на 3001, а балансировщик и агент продолжили обращаться к 80. Переопределение действовало только при `deploy`. Плейбук дождался локального ответа на 3001 и сверил образ и метку. Поэтому выпуск прошёл на обоих узлах, хотя запросы с балансировщика до приложения не доходили. |
-| Восстановление | В 09:33:21 запустили `make deploy` без переопределений. Образ не пересобирали, миграции отдельно не запускали. В 09:34:39 внешняя проверка уже вернула HTTP 200. В 09:35:18 деплой завершился успешно, повторный `make check APP_URL=https://hexlet76.duckdns.org` вернул HTTP 200 и код 0. На обоих серверах восстановлен проброс `80 → 3000`, порт 3001 закрыт, метка и идентификатор образа совпадают с исходными. |
-| Подтверждение восстановления | В журнале Redmine на обоих узлах снова видны успешные `GET /` от балансировщика примерно каждые 10 секунд. Метрика `network.http.can_connect` вернулась к 1. Datadog отметил состояние `OK` и уведомление о восстановлении для `web1` в 09:35:19 и `web2` в 09:36:19. В 09:40:00 DigitalOcean снова показал 100% успешных проверок на обоих узлах. |
-| Предотвращение | Перед остановкой первого контейнера получать из API DigitalOcean целевые порты HTTP и HTTPS (`forwarding_rules[].target_port`) и порт проверки (`health_check.port`). Через `ansible.builtin.assert` сравнивать каждый порт с числовым значением `redmine_port`. В этом случае несовпадение 3001 и 80 остановило бы выпуск до отключения первого узла. |
+| Симптом | В 09:28:10 `https://hexlet76.duckdns.org/login` вернул HTTP 503. Все 12 попыток дали 503. В 09:29:09 скрипт завершился с кодом 1, `make check` — с кодом 2. |
+| Изменение | В 09:26:14 запустили `make deploy ANSIBLE_ARGS='-e redmine_port=3001'` при `app_release=release-2`. В `group_vars` остался порт 80. В 09:28:09 Ansible завершился с `failed=0` на обоих хостах. |
+| Гипотеза | Redmine работает на новом порту, а балансировщик обращается к старому. |
+| Проверка | На обоих серверах `docker inspect` показал `{"3000/tcp":[{"HostIp":"0.0.0.0","HostPort":"3001"}]}`. Запрос к `127.0.0.1:3001/login` вернул HTTP 200, к `127.0.0.1:80/login` — ошибку соединения (curl 7). |
+| Логи | В `docker logs --tail 60 redmine` видны `Listening on http://0.0.0.0:3000` и `Completed 200 OK`. Приложение не видело отказа. |
+| Datadog | `http_check` для `http://127.0.0.1:80/login` получил `Connection refused`. [Монитор](https://app.datadoghq.com/monitors/356433559) зафиксировал уведомления в 09:27:19 для `web1` и в 09:28:19 для `web2`. |
+| Балансировщик | Целевой порт и проверка `GET /` остались на 80. В 09:32:45 оба узла подключены, ответ — `503 No server is available`. В замере `droplets_health_checks` за 09:34:00 у обоих 0% успешных проверок. |
+| Причина | Ansible проверял новый порт 3001 и успешно завершил деплой. Docker перестал принимать подключения на порту 80, который использовали балансировщик и агент. |
+| Восстановление | В 09:33:21 запустили `make deploy` без переопределений. На обоих хостах вернулся проброс `80 → 3000`. Образ и метка прежние. В 09:34:39 сайт ответил HTTP 200, в 09:35:18 повторный `make check` вернул 0. |
+| Мониторинг после деплоя | Datadog перешёл в `OK` на `web1` в 09:35:19, на `web2` в 09:36:19. В 09:40:00 у обоих узлов 100% успешных проверок балансировщика. |
+| Предотвращение | До замены первого контейнера сверять `redmine_port` с `forwarding_rules[].target_port` и `health_check.port` из API DigitalOcean. При расхождении останавливать выпуск через `ansible.builtin.assert`. |
+
+## Проверка портов
+
+```bash
+export ANSIBLE_VAULT_PASSWORD_FILE="$HOME/.config/hexlet-76/vault-password"
+ansible -i inventory.ini webservers -m ansible.builtin.command \
+  -a "docker inspect --format '{% raw %}{{json .HostConfig.PortBindings}}{% endraw %}' redmine"
+```
