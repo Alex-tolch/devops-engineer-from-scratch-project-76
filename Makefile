@@ -10,7 +10,7 @@ prepare:
 setup: prepare
 
 deploy:
-	ansible-playbook -i inventory.ini playbook.yml --tags deploy
+	ansible-playbook -i inventory.ini playbook.yml --tags deploy $(ANSIBLE_ARGS)
 
 check:
 	@test -n "$$APP_URL" || { echo "Укажите адрес приложения в APP_URL, например make check APP_URL=https://hexlet76.duckdns.org" >&2; exit 1; }
