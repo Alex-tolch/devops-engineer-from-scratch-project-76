@@ -4,7 +4,8 @@
   tags: setup
   roles:
     - geerlingguy.pip
-    - geerlingguy.docker
+    - role: geerlingguy.docker
+      when: ansible_facts.virtualization_type != 'docker'
     - role: datadog.dd.agent
       when: "'webservers' in group_names"
       no_log: true
