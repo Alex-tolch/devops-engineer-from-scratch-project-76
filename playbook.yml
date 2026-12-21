@@ -1,0 +1,73 @@
+---
+- name: Prepare web servers
+  hosts: all
+  tags: setup
+  roles:
+    - geerlingguy.pip
+    - geerlingguy.docker
+
+- name: Deploy Redmine
+  hosts: all
+  tags: deploy
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: Create Redmine directory
+      ansible.builtin.file:
+        path: /opt/redmine
+        state: directory
+        mode: "0700"
+
+    - name: Start Redmine with a temporary environment file
+      no_log: true
+      block:
+        - name: Render Redmine environment
+          ansible.builtin.template:
+            src: redmine.env.j2
+            dest: /opt/redmine/.env
+            mode: "0600"
+          changed_when: false
+
+        - name: Run Redmine
+          community.docker.docker_container:
+            name: redmine
+            image: "redmine:{{ redmine_version }}"
+            labels:
+              app_release: "{{ app_release }}"
+            state: started
+            restart_policy: unless-stopped
+            env_file: /opt/redmine/.env
+            published_ports:
+              - "{{ redmine_port }}:3000"
+            volumes:
+              - redmine_files:/usr/src/redmine/files
+      always:
+        - name: Remove the decrypted environment file
+          ansible.builtin.file:
+            path: /opt/redmine/.env
+            state: absent
+          changed_when: false
+
+    - name: Wait for Redmine to respond
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ redmine_port }}/"
+      register: redmine_response
+      until: redmine_response.status == 200
+      retries: 60
+      delay: 5
+
+    - name: Inspect the running Redmine container
+      community.docker.docker_container_info:
+        name: redmine
+      register: redmine_info
+      no_log: true
+
+    - name: Verify the Redmine image and release
+      ansible.builtin.assert:
+        that:
+          - redmine_info.exists
+          - redmine_info.container.State.Running
+          - redmine_info.container.Config.Image == 'redmine:' ~ redmine_version
+          - redmine_info.container.Config.Labels.app_release | default('') == app_release
+        fail_msg: "Expected redmine:{{ redmine_version }} with app_release={{ app_release }} on {{ inventory_hostname }}"
+        success_msg: "{{ inventory_hostname }} runs redmine:{{ redmine_version }} with app_release={{ app_release }}"

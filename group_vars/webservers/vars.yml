@@ -1,0 +1,24 @@
+---
+ansible_python_interpreter: /usr/bin/python3
+
+pip_install_packages:
+  - name: docker
+    extra_args: --user --break-system-packages
+
+# На обоих серверах уже подключён официальный репозиторий Docker.
+docker_add_repo: false
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+
+redmine_version: "6.1.7-alpine"
+app_release: release-1
+redmine_port: 80
+redmine_db_host: private-hexlet-76-pg-do-user-41397816-0.m.db.ondigitalocean.com
+redmine_db_port: 25060
+redmine_db_sslmode: require
+redmine_db_name: redmine
+redmine_db_user: redmine
+redmine_db_password: "{{ vault_redmine_db_password }}"
+redmine_secret_key_base: "{{ vault_redmine_secret_key_base }}"
