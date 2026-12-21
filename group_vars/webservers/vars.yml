@@ -13,7 +13,7 @@ docker_packages:
   - containerd.io
 
 redmine_version: "6.1.7-alpine"
-app_release: release-1
+app_release: release-2
 redmine_port: 80
 redmine_db_host: private-hexlet-76-pg-do-user-41397816-0.m.db.ondigitalocean.com
 redmine_db_port: 25060
