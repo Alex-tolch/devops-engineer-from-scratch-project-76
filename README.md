@@ -24,7 +24,7 @@ make test
 
 ## Настройка
 
-- В [inventory.ini](inventory.ini) укажите SSH-пользователя и адреса двух хостов в группе `webservers`. На серверах нужен подключённый репозиторий Docker.
+- В [inventory.ini](inventory.ini) укажите SSH-пользователя и адреса двух хостов в группе `webservers`.
 - В [group_vars/all.yml](group_vars/all.yml) задайте `redmine_port`. Укажите тот же порт для балансировщика и его проверки `GET /`.
 - В [group_vars/webservers/vars.yml](group_vars/webservers/vars.yml) укажите параметры PostgreSQL и `datadog_site`. Разрешите доступ к базе с обоих серверов. Пользователю БД нужны права `USAGE` и `CREATE` на схему `public`.
 - Направьте A-запись домена на балансировщик и подключите сертификат к правилу HTTPS. На этом стенде сертификат обновляется вручную.
@@ -43,7 +43,7 @@ make deploy
 make check APP_URL=https://hexlet76.duckdns.org
 ```
 
-`make prepare` запускает тег `setup` и настраивает pip, Docker и агент Datadog. Агент работает только на `webservers` и проверяет локальный `/login`.
+`make prepare` запускает тег `setup` и настраивает pip, Docker и агент Datadog. Роль `geerlingguy.docker` автоматически подключает репозиторий Docker перед установкой пакетов. Агент работает только на `webservers` и проверяет локальный `/login`.
 
 Для нового выпуска измените метку `app_release` в [group_vars/all.yml](group_vars/all.yml). Оставьте тег образа `redmine_version` прежним. Повторите `make deploy` и `make check`.
 

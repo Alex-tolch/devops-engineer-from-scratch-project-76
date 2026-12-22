@@ -1,7 +1,7 @@
 ---
 ansible_python_interpreter: /usr/bin/python3
 docker_pip_args: --user --break-system-packages
-docker_add_repo: false
+docker_add_repo: true
 docker_packages:
   - docker-ce
   - docker-ce-cli
